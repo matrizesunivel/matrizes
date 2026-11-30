@@ -95,3 +95,5 @@ export function validateCourse(config){
  if(Object.values(config.axisColors||{}).some(color=>!/^#[0-9a-f]{6}$/i.test(color)))errors.push('Cor de eixo inválida.');
  return [...new Set(errors)];
 }
+
+export const moduleLabel=period=>'MÓDULO '+period+' - '+Math.ceil(period/4)+'º ANO';

@@ -117,3 +117,17 @@ tr.libras-highlight td{background:#fff0c9!important;color:#593a00;font-weight:70
 .sidebar{background:#163B91}.sidebar .nav button.active{background:#2357BA;color:#fff}
 
 .matrix-reference-block .panel-head h2{font-size:16px}.matrix-legal-grid,.matrix-identity-grid{display:grid;gap:14px}.matrix-legal-grid{grid-template-columns:2fr 1fr 1.6fr}.matrix-identity-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.matrix-reference-field{display:flex;flex-direction:column;gap:6px;min-width:0}.matrix-reference-field span{font-size:12px;font-weight:600;color:#587284}.matrix-reference-field input{width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid #c6d7e2;border-radius:7px;color:#17364b;background:#edf4f8;font:inherit}.matrix-reference-field input:not([readonly]):not(:disabled){background:white}.matrix-format-reference{background:#f7fbff;border:1px solid #cbddec;border-radius:8px;padding:14px}.matrix-format-pills{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}.matrix-format-pills>span{border:1px solid #cbddec;border-radius:6px;background:white;padding:9px}.matrix-editing-hint{color:#647784;line-height:1.6;margin:12px 0 16px}@media(max-width:1000px){.matrix-identity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.matrix-legal-grid,.matrix-identity-grid{grid-template-columns:1fr}}
+
+/* Matriz em página contínua: blocos sem rolagem interna. */
+.matrix-editor-page .matrix-table-wrap{overflow:visible;max-height:none;height:auto;border:1px solid var(--border);border-radius:8px}
+.matrix-editor-page #matrix-table{width:100%;min-width:0;table-layout:fixed}
+.matrix-editor-page #matrix-table th,.matrix-editor-page #matrix-table td{min-width:0;max-width:none;overflow-wrap:anywhere;padding:6px 4px}
+.matrix-editor-page #matrix-table th.name,.matrix-editor-page #matrix-table td:first-child{min-width:0}
+.matrix-editor-page #matrix-table input[data-field],.matrix-editor-page #matrix-table select[data-field]{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.matrix-editor-page #matrix-table input[type=number]{min-width:0;width:100%;font-size:12px;padding:7px 2px}
+.matrix-editor-page #matrix-table input[type=checkbox]{width:17px;max-width:100%}
+.matrix-editor-page #matrix-table .period-wrap{flex-wrap:wrap}
+.matrix-editor-page #matrix-table .matrix-ac input{width:110px}
+.matrix-editor-page #matrix-table .btn.tiny{max-width:100%;padding:5px}
+.matrix-editor-page .matrix-summary-table{min-width:0;max-width:100%;table-layout:fixed}
+.matrix-editor-page .matrix-summary-table td:first-child,.matrix-editor-page .matrix-summary-table th:first-child{width:65%;overflow-wrap:anywhere}
