@@ -1,5 +1,10 @@
-export const roles={admin:'Administrador',coordinator:'Coordenador de Curso',area:'Coordenador de Área',pedagogic:'Coordenação Pedagógica',academic:'Direção Acadêmica',regulation:'Diretoria de Regulação',secretariat:'Secretaria Acadêmica'};
-export const stages=['area','pedagogic','academic','regulation','secretariat'];
+export const roles={admin:'Administrador',coordinator:'Coordenador de Curso',area:'Coordenador de Área',pedagogic:'Coordenação Pedagógica',academic:'Direção Acadêmica',nead:'Coordenação NEAD',pedagogic_academic:'Coordenação Pedagógica / Direção Acadêmica',regulation:'Diretoria de Regulação',secretariat:'Secretaria Acadêmica'};
+export const legacyStages=['area','pedagogic','academic','regulation','secretariat'];
+export const stages=['area','nead','pedagogic_academic','regulation','secretariat'];
+export const assignmentStages=['area','nead','regulation','secretariat','academic'];
+export const substitutionStages=['area','nead','pedagogic','academic','regulation','secretariat'];
+export const flowForFormat=format=>format==='presencial'?['area','pedagogic_academic','regulation','secretariat']:['area','nead','pedagogic_academic','regulation','secretariat'];
+export const approvalStages=matrix=>Array.isArray(matrix.approval_flow)&&matrix.approval_flow.length?matrix.approval_flow:['review','approved'].includes(matrix.status)?legacyStages:flowForFormat(matrix.format);
 export const formats={presencial:'Presencial',ead:'EaD',semi:'Semipresencial'};
 export const cols=f=>f==='presencial'?['ead','tp','prat','ext','est']:['eadAssincrona','eadSincronaMediada','eadSincrona','tp','prat','ext','est','prova'];
 export const labels={ch:'CH TOTAL',ead:'CH TEÓRICA EaD',tp:'CH TEÓRICA PRESENCIAL',prat:'CH PRÁTICA PRESENCIAL',ext:'CH EXTENSÃO',est:'CH ESTÁGIO',prova:'CH PROVA PRESENCIAL',eadAssincrona:'CH EaD ASSÍNCRONA',eadSincronaMediada:'CH SÍNCRONA MEDIADA',eadSincrona:'CH EaD SÍNCRONA'};
@@ -75,7 +80,7 @@ export function validateRegulation(payload){
  const c=payload.config||{},errors=[];
  if(!payload.name?.trim())errors.push('Informe o nome do curso.');
  if(!Number.isSafeInteger(Number(c.minHours))||Number(c.minHours)<1)errors.push('CH mínima legal deve ser inteira e positiva.');
- if(!c.cine||!c.area||!c.source)errors.push('Informe CINE, área e fonte normativa.');
+ if(!c.cine||!c.area)errors.push('Informe CINE e área.');
  if(!/^(0[0-9]|10)$/.test(String(c.area??'')))errors.push('Selecione uma área CINE válida, de 00 a 10.');
  return errors;
 }

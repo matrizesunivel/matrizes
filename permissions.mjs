@@ -1,15 +1,15 @@
 export const modules={dashboard:'Visão geral',regulations:'Cadastro Regulatório',courses:'Cadastro de Cursos',matrices:'Matrizes Curriculares',approvals:'Aprovações',history:'Histórico e Versões',users:'Usuários e Permissões',areas:'Áreas Internas',notifications:'Notificações',ai:'Análise por IA',documents:'Documentos normativos',substitutions:'Substituições temporárias'};
 export const actionNames={submit:'Enviar para aprovação',approve:'Aprovar etapa designada',return:'Devolver etapa designada',review:'Criar revisão',delete:'Excluir rascunho nunca enviado',export:'Exportar documentos',ai:'Executar análise por IA'};
-export const institutionalProfiles=['coordinator','pedagogic','academic','regulation','secretariat','admin'];
+export const institutionalProfiles=['coordinator','pedagogic','academic','nead','regulation','secretariat','admin'];
 const readOnly=new Set(['dashboard','history','notifications']);
 export const approvedDefaults=Object.fromEntries([...institutionalProfiles,'area'].map(profile=>{
  const mod=Object.fromEntries(Object.keys(modules).map(k=>[k,k==='users'?0:1]));
  if(profile==='admin')for(const key of Object.keys(mod))mod[key]=readOnly.has(key)?1:2;
  if(profile==='coordinator')for(const key of ['courses','matrices','documents'])mod[key]=2;
- if(['pedagogic','academic','regulation','secretariat','area'].includes(profile))mod.approvals=2;
+ if(['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile))mod.approvals=2;
  if(profile==='regulation')for(const key of ['regulations','ai','documents'])mod[key]=2;
  if(profile==='academic')mod.substitutions=2;
- return [profile,{profile,modules:mod,actions:{submit:profile==='coordinator',approve:['pedagogic','academic','regulation','secretariat','area'].includes(profile),return:['pedagogic','academic','regulation','secretariat','area'].includes(profile),review:['coordinator','admin'].includes(profile),delete:['coordinator','admin'].includes(profile),export:false,ai:false},revision:1}];
+ return [profile,{profile,modules:mod,actions:{submit:profile==='coordinator',approve:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),return:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),review:['coordinator','admin'].includes(profile),delete:['coordinator','admin'].includes(profile),export:false,ai:false},revision:1}];
 }));
 export function inheritedLevel(person,module,courseId){
  if(module==='audit')module='users';
@@ -35,7 +35,7 @@ export function moduleLevel(person,module,courseId){
 export function actionAllowed(person,action,courseId){
  if(action==='submit'&&!person?.profiles?.includes('coordinator'))return false;
  if(action==='submit'&&courseId&&!person?.course_ids?.includes(courseId))return false;
- if(['approve','return'].includes(action)&&!person?.profiles?.some(p=>['area','pedagogic','academic','regulation','secretariat'].includes(p)))return false;
+ if(['approve','return'].includes(action)&&!person?.profiles?.some(p=>['area','pedagogic','academic','nead','regulation','secretariat'].includes(p)))return false;
  const override=person?.permissions?.actions?.[action];if(typeof override==='boolean')return override;
  return (person?.profiles||[]).some(profile=>{
   if(courseId&&profile==='coordinator'&&!person.course_ids?.includes(courseId))return false;
