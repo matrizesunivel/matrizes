@@ -131,3 +131,5 @@ tr.libras-highlight td{background:#fff0c9!important;color:#593a00;font-weight:70
 .matrix-editor-page #matrix-table .btn.tiny{max-width:100%;padding:5px}
 .matrix-editor-page .matrix-summary-table{min-width:0;max-width:100%;table-layout:fixed}
 .matrix-editor-page .matrix-summary-table td:first-child,.matrix-editor-page .matrix-summary-table th:first-child{width:65%;overflow-wrap:anywhere}
+
+#matrix-export-dialog{max-width:min(405px,calc(100vw - 32px))}#matrix-export-dialog .export-dialog-body{padding:20px}#matrix-export-dialog h3{font-size:16px;margin:0 0 10px}#matrix-export-dialog p,#matrix-export-dialog .export-check,#matrix-export-dialog .btn{font-size:12px}#matrix-export-dialog .export-check{align-items:flex-start;line-height:1.4}#matrix-export-dialog .export-check input{width:14px;height:14px;flex-shrink:0;margin-top:3px}#matrix-export-dialog .actions{padding-bottom:0}
