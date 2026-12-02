@@ -1,14 +1,7 @@
-import {courseParameters,validateCourse} from './domain.mjs';
+import {courseParameters,validateCourse,licensureReference} from './domain.mjs';
 import {cineAreas,formatTable} from './regulations.mjs';
 
-// Read-only reference for the initial licensure program, CNE/CP 4/2024, art. 14.
-// Percentages express the fixed-hour distribution over 3200 h; they are not course inputs.
-export const licensureReference=Object.freeze({baseHours:3200,source:'Resolução CNE/CP nº 4/2024 · art. 14',nuclei:Object.freeze([
- Object.freeze({id:'I',name:'Estudos de Formação Geral',hours:880}),
- Object.freeze({id:'II',name:'Aprendizagem e Aprofundamento dos Conteúdos Específicos',hours:1600}),
- Object.freeze({id:'III',name:'Atividades Acadêmicas de Extensão',hours:320}),
- Object.freeze({id:'IV',name:'Estágio Curricular Supervisionado',hours:400})
-])});
+export {licensureReference};
 export function courseFormatTable(name,config){
  const formats= formatTable(name,config);
  if(String(config.degree||'').trim().toLocaleLowerCase('pt-BR')!=='licenciatura')return formats;

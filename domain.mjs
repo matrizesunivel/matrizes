@@ -9,6 +9,21 @@ export const formats={presencial:'Presencial',ead:'EaD',semi:'Semipresencial'};
 export const cols=f=>f==='presencial'?['ead','tp','prat','ext','est']:['eadAssincrona','eadSincronaMediada','eadSincrona','tp','prat','ext','est','prova'];
 export const labels={ch:'CH TOTAL',ead:'CH TEÓRICA EaD',tp:'CH TEÓRICA PRESENCIAL',prat:'CH PRÁTICA PRESENCIAL',ext:'CH EXTENSÃO',est:'CH ESTÁGIO',prova:'CH PROVA PRESENCIAL',eadAssincrona:'CH EaD ASSÍNCRONA',eadSincronaMediada:'CH SÍNCRONA MEDIADA',eadSincrona:'CH EaD SÍNCRONA'};
 export const normal=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+// Shared mandatory minima for initial licensure programs, CNE/CP 4/2024, art. 14.
+// Percentages express the fixed-hour distribution over 3200 h; they are not course inputs.
+export const licensureReference=Object.freeze({baseHours:3200,source:'Resolução CNE/CP nº 4/2024 · art. 14',nuclei:Object.freeze([
+ Object.freeze({id:'I',name:'Estudos de Formação Geral',hours:880}),
+ Object.freeze({id:'II',name:'Aprendizagem e Aprofundamento dos Conteúdos Específicos',hours:1600}),
+ Object.freeze({id:'III',name:'Atividades Acadêmicas de Extensão',hours:320}),
+ Object.freeze({id:'IV',name:'Estágio Curricular Supervisionado',hours:400})
+])});
+export function licensureNucleusErrors(rows,degree){
+ if(normal(degree)!=='licenciatura')return [];
+ return licensureReference.nuclei.flatMap(rule=>{
+  const hours=rows.filter(row=>row.nucleus===rule.id).reduce((sum,row)=>sum+Number(row.ch||0),0);
+  return hours<rule.hours?['Núcleo '+rule.id+': '+hours+'h; mínimo obrigatório '+rule.hours+'h.']:[];
+ });
+}
 // Convert decimal percentages to a rational before rounding the required hours.
 // Multiplying binary floating point numbers can turn an exact 126 into 126.00000000000001.
 export function minimumHours(total,percent){
@@ -71,7 +86,7 @@ export function validateData(data,format,reg,{submit=false,name=''}={}){
   const minimum=minimumHours(t.total,dist.pres);
   if(t.presential<minimum)errors.push(`Presencialidade mínima: ${minimum}h.`);
   if(dist.comp&&t.mediated+Math.max(minimum,t.presential)<minimumHours(t.total,dist.pres+dist.comp))errors.push('Mínimo complementar presencial/síncrono mediado não atendido.');
-  if(normal(reg.degree)==='licenciatura'){for(const [n,minimum] of Object.entries(reg.nuclei||{})){const hours=rows.filter(r=>r.nucleus===n).reduce((total,r)=>total+Number(r.ch||0),0);if(hours<Number(minimum))errors.push('Núcleo '+n+': mínimo '+minimum+'h.');}}
+  errors.push(...licensureNucleusErrors(rows,reg.degree));
   if(normal(reg.degree)==='licenciatura'&&!names.has('libras'))errors.push('Licenciatura exige LIBRAS.');
  }
  return [...new Set(errors)];
