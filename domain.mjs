@@ -44,7 +44,12 @@ export function distribution(name,cfg,format){
  if(normal(cfg.degree)==='licenciatura')return {pres:30,comp:20};
  return {pres:['07','08','09'].includes(String(cfg.area))?40:30,comp:20};
 }
-export const allowedFormats=(name,cfg)=>['presencial','semi','ead'].filter(f=>!distribution(name,cfg,f).blocked);
+export const degrees=['Bacharelado','Licenciatura','Tecnólogo'];
+export const legalFormats=(name,cfg)=>['presencial','semi','ead'].filter(f=>!distribution(name,cfg,f).blocked);
+export const regulatoryOfferings=reg=>Array.isArray(reg.config?.offerings)?reg.config.offerings:legalFormats(reg.name,reg.config||{}).map(format=>({degree:reg.config?.degree||'Bacharelado',format,emec:''}));
+export const regulatoryDegrees=reg=>[...new Set(regulatoryOfferings(reg).map(o=>o.degree))];
+export const courseLabel=c=>c.display_name||[c.name,c.regulatory_degree||c.config?.degree].filter(Boolean).join(' — ');
+export const allowedFormats=(name,cfg)=>legalFormats(name,cfg).filter(format=>!Array.isArray(cfg.offerings)||cfg.offerings.some(o=>o.degree===cfg.degree&&o.format===format));
 export function totals(data,format){
  const rows=data.rows||[],sum=k=>rows.reduce((a,r)=>a+Number(r[k]||0),0),ac=Number(data.ac||0),total=sum('ch')+ac;
  return {total,ac,extension:sum('ext'),internship:sum('est'),practice:sum('prat'),presential:format==='presencial'?sum('tp')+sum('prat')+sum('ext')+sum('est')+ac:sum('tp')+sum('prova')+sum('ext')+sum('est'),distance:format==='presencial'?sum('ead'):sum('eadAssincrona')+sum('eadSincronaMediada')+sum('eadSincrona')+ac,mediated:sum('eadSincronaMediada')};
@@ -97,9 +102,13 @@ export function validateRegulation(payload){
  if(!Number.isSafeInteger(Number(c.minHours))||Number(c.minHours)<1)errors.push('CH mínima legal deve ser inteira e positiva.');
  if(!c.cine||!c.area)errors.push('Informe CINE e área.');
  if(!/^(0[0-9]|10)$/.test(String(c.area??'')))errors.push('Selecione uma área CINE válida, de 00 a 10.');
- return errors;
+ if(c.offerings!==undefined){
+  if(!Array.isArray(c.offerings)||!c.offerings.length||c.offerings.length>9)errors.push('Habilite ao menos uma combinação de grau e formato.');
+  else {const seen=new Set();for(const o of c.offerings){const key=o.degree+'|'+o.format;if(seen.has(key))errors.push('Combinação de grau e formato duplicada.');seen.add(key);if(!degrees.includes(o.degree)||!legalFormats(payload.name,{...c,degree:o.degree}).includes(o.format))errors.push('Combinação de grau e formato não permitida.');if(typeof o.emec!=='string'||(o.emec&&!/^[0-9]{1,30}$/.test(o.emec)))errors.push('Código e-MEC deve conter somente dígitos, até 30 posições.');}}
+ }
+ return [...new Set(errors)];
 }
-export function courseParameters(course){const r=course.regulation?.config||{},c=course.config||{};return {...r,...c,minHours:r.minHours,area:r.area,cine:r.cine};}
+export function courseParameters(course){const r=course.regulation?.config||{},c=course.config||{};return {...r,...c,degree:course.regulatory_degree||c.degree||r.degree,offerings:r.offerings,minHours:r.minHours,area:r.area,cine:r.cine};}
 export function validateCourse(config){
  const errors=[];
  if(!['Bacharelado','Licenciatura','Tecnólogo'].includes(config.degree))errors.push('Selecione o grau acadêmico.');
