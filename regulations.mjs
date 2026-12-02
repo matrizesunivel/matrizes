@@ -1,4 +1,4 @@
-import {formats,distribution,normal,validateRegulation,allowedFormats,degrees,legalFormats,regulatoryOfferings,regulatoryDegrees} from './domain.mjs';
+import {formats,distribution,normal,validateRegulation,allowedFormats,degrees,legalFormats,regulatoryOfferings,regulatoryDegrees,availableCourseOfferings} from './domain.mjs';
 
 export const cineAreas={'00':'Programas básicos','01':'Educação','02':'Artes e humanidades','03':'Ciências sociais, jornalismo e informação','04':'Negócios, administração e direito','05':'Ciências naturais, matemática e estatística','06':'Computação e Tecnologias da Informação e Comunicação (TIC)','07':'Engenharia, produção e construção','08':'Agricultura, silvicultura, pesca e veterinária','09':'Saúde e bem-estar','10':'Serviços'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -23,16 +23,38 @@ export function regulationPayload(record,form){
  config.formats=[...new Set(config.offerings.map(o=>o.format))];
  return {id:record.id,revision:record.revision,name:String(form.get('name')??'').trim(),config};
 }
+export function confirmRegulationRename(root,preview){
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');dialog.className='approval-dialog regulatory-rename-dialog';
+  dialog.setAttribute('aria-labelledby','reg-rename-title');
+  dialog.innerHTML=`<h3 id="reg-rename-title">Confirmar alteração do nome do curso</h3><p>Este cadastro possui <strong>${esc(preview.matrix_count)}</strong> matriz(es) vinculada(s).</p><p><strong>Nome atual:</strong> ${esc(preview.previous_name)}</p><p><strong>Novo nome:</strong> ${esc(preview.new_name)}</p><p>O novo nome será aplicado ao Cadastro Regulatório e aos cursos acadêmicos vinculados. As matrizes, seus dados e os registros históricos serão preservados.</p><p>Você autoriza esta alteração?</p><div class="actions"><button type="button" class="btn" data-rename-cancel>Cancelar</button><button type="button" class="btn primary" data-rename-confirm>Confirmar alteração</button></div>`;
+  let finished=false;const finish=value=>{if(finished)return;finished=true;dialog.close();dialog.remove();resolve(value);};
+  dialog.querySelector('[data-rename-cancel]').onclick=()=>finish(false);
+  dialog.querySelector('[data-rename-confirm]').onclick=()=>finish(true);
+  dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});root.append(dialog);dialog.showModal();dialog.querySelector('[data-rename-cancel]').focus();
+ });
+}
+export async function saveRegulationWithConfirmation({record,payload,api,confirmRename}){
+ let finalPayload={...payload};
+ if(record.id&&String(record.name)!==payload.name){
+  const preview=await api('regulation_save',{...payload,preview_rename:true});
+  if(preview.requires_confirmation){
+   if(await confirmRename(preview)!==true)return false;
+   finalPayload.rename_confirmation={confirmed:true,previous_name:preview.previous_name,new_name:preview.new_name,revision:preview.revision,matrix_count:preview.matrix_count};
+  }
+ }
+ await api('regulation_save',finalPayload);return true;
+}
 export function regulationsPage(ctx){
  const {root,me,regs,courses,level,shell,input,select,safe,api,reload,toast,leave,createCourse}=ctx;
  const fields=(label,html)=>{const name=html.match(/name="([^"]+)"/)?.[1];return `<div class="field"><label for="reg-${name}">${label}</label>${html.replace(/^<(input|select)/,`<$1 id="reg-${name}"`)}</div>`;};
  const editable=level('regulations')>=2&&me.profiles.some(p=>['admin','regulation'].includes(p));
  const heading='<div class="panel-head"><h2>Cadastro Regulatório</h2><span class="pill">Diretoria de Regulação</span></div>';
  const panel=body=>`<div class="panel regulatory-panel">${heading}<div class="panel-body">${body}</div></div>`;
- function listing(){shell(panel(`<div class="toolbar reg-list-toolbar">${editable?'<button type="button" class="btn primary" id="reg-new">+ Novo cadastro</button>':''}</div>${regs.length?`<div class="reg-table-scroll"><table class="mini-table reg-list"><thead><tr><th>Curso</th><th>Código CINE</th><th>Área CINE</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${regs.map((r,i)=>`<tr><td>${esc(r.name)}</td><td>${esc(r.config.cine)}</td><td>${esc(r.config.area)} — ${esc(cineAreas[r.config.area]||r.config.area)}</td><td>${validateRegulation({name:r.name,config:r.config}).length?'Em preenchimento':'Concluído'}</td><td class="reg-list-actions"><button class="btn tiny" data-reg="${i}">${editable?'Editar':'Visualizar'}</button>${me.profiles.includes('admin')?regulatoryDegrees(r).filter(degree=>!courses.some(c=>c.regulation_id===r.id&&(c.regulatory_degree||c.config.degree)===degree)).map(degree=>`<button class="btn tiny" data-create-course="${r.id}" data-degree="${esc(degree)}">Criar curso — ${esc(degree)}</button>`).join(''):''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nenhum cadastro regulatório realizado.</p>'}`));
+ function listing(){shell(panel(`<div class="toolbar reg-list-toolbar">${editable?'<button type="button" class="btn primary" id="reg-new">+ Novo cadastro</button>':''}</div>${regs.length?`<div class="reg-table-scroll"><table class="mini-table reg-list"><thead><tr><th>Curso</th><th>Código CINE</th><th>Área CINE</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${regs.map((r,i)=>`<tr><td>${esc(r.name)}</td><td>${esc(r.config.cine)}</td><td>${esc(r.config.area)} — ${esc(cineAreas[r.config.area]||r.config.area)}</td><td>${validateRegulation({name:r.name,config:r.config}).length?'Em preenchimento':'Concluído'}</td><td class="reg-list-actions"><button class="btn tiny" data-reg="${i}">${editable?'Editar':'Visualizar'}</button>${me.profiles.includes('admin')&&availableCourseOfferings(r,courses).length?`<button class="btn tiny" data-create-course="${r.id}">Cadastrar novo curso</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nenhum cadastro regulatório realizado.</p>'}`));
   root.querySelector('#reg-new')?.addEventListener('click',()=>edit({config:{degree:'Bacharelado',area:'',minHours:'',semMin:4,semMax:8,internshipPercent:null,practicePercent:null,formats:['presencial'],source:''}}));
   root.querySelectorAll('[data-reg]').forEach(b=>b.onclick=()=>edit(regs[b.dataset.reg]));
-  root.querySelectorAll('[data-create-course]').forEach(b=>b.onclick=()=>safe(()=>createCourse(b.dataset.createCourse,b.dataset.degree)));
+  root.querySelectorAll('[data-create-course]').forEach(b=>b.onclick=()=>safe(()=>createCourse(b.dataset.createCourse)));
  }
  function edit(record){const c=record.config;let selected=record.id?regulatoryOfferings(record):[];
   const offeringTable=cfg=>degrees.map(degree=>{
@@ -48,7 +70,7 @@ export function regulationsPage(ctx){
   const update=()=>{if(root.querySelector('#reg-offerings').children.length)capture();root.querySelector('#reg-offerings').innerHTML=offeringTable({...c,area:form.elements.area.value});root.querySelectorAll('[name^="offer-"]').forEach(box=>box.addEventListener('change',()=>{form.elements['emec-'+box.name.slice(6)].disabled=!box.checked;}));};
   for(const name of ['name','area'])form.elements[name].addEventListener('input',update);update();
   root.querySelector('#reg-back').onclick=()=>leave(listing);
-  form.onsubmit=e=>{e.preventDefault();if(!editable)return;safe(async()=>{const payload=regulationPayload(record,new FormData(form)),errors=validateRegulation(payload);if(errors.length){root.querySelector('#reg-feedback').textContent=errors.join('\n');return;}const button=form.querySelector('[type="submit"]');button.disabled=true;try{await api('regulation_save',payload);await reload();toast('Cadastro regulatório salvo.');}finally{button.disabled=false;}});};
+  form.onsubmit=e=>{e.preventDefault();if(!editable)return;safe(async()=>{const payload=regulationPayload(record,new FormData(form)),errors=validateRegulation(payload);if(errors.length){root.querySelector('#reg-feedback').textContent=errors.join('\n');return;}const button=form.querySelector('[type="submit"]');button.disabled=true;try{const saved=await saveRegulationWithConfirmation({record,payload,api,confirmRename:preview=>confirmRegulationRename(root,preview)});if(!saved)return;await reload();toast('Cadastro regulatório salvo.');}finally{button.disabled=false;}});};
  }
  listing();
 }

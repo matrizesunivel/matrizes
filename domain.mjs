@@ -48,8 +48,10 @@ export const degrees=['Bacharelado','Licenciatura','Tecnólogo'];
 export const legalFormats=(name,cfg)=>['presencial','semi','ead'].filter(f=>!distribution(name,cfg,f).blocked);
 export const regulatoryOfferings=reg=>Array.isArray(reg.config?.offerings)?reg.config.offerings:legalFormats(reg.name,reg.config||{}).map(format=>({degree:reg.config?.degree||'Bacharelado',format,emec:''}));
 export const regulatoryDegrees=reg=>[...new Set(regulatoryOfferings(reg).map(o=>o.degree))];
-export const courseLabel=c=>c.display_name||[c.name,c.regulatory_degree||c.config?.degree].filter(Boolean).join(' — ');
-export const allowedFormats=(name,cfg)=>legalFormats(name,cfg).filter(format=>!Array.isArray(cfg.offerings)||cfg.offerings.some(o=>o.degree===cfg.degree&&o.format===format));
+export const courseLabel=c=>c.display_name||[c.name,c.regulatory_degree||c.config?.degree,formats[c.offering_format]].filter(Boolean).join(' — ');
+export const courseFormatLabel=c=>formats[c.offering_format]||(c.legacy_formats?.length?c.legacy_formats.map(f=>formats[f]||f).join(' / ')+' (cadastro anterior)':'Não definido (cadastro anterior)');
+export const availableCourseOfferings=(reg,courses)=>regulatoryOfferings(reg).filter(o=>legalFormats(reg.name,{...reg.config,degree:o.degree}).includes(o.format)&&!courses.some(c=>c.regulation_id===reg.id&&(c.regulatory_degree||c.config?.degree)===o.degree&&(c.offering_format===o.format||(!c.offering_format&&c.legacy_formats?.includes(o.format)))));
+export const allowedFormats=(name,cfg)=>legalFormats(name,cfg).filter(format=>(!Array.isArray(cfg.offerings)||cfg.offerings.some(o=>o.degree===cfg.degree&&o.format===format))&&(!cfg.offering_format||cfg.offering_format===format)&&(!Array.isArray(cfg.legacy_formats)||cfg.legacy_formats.length>0||cfg.offering_format!==null)&&(!Array.isArray(cfg.legacy_formats)||!cfg.legacy_formats.length||!!cfg.offering_format||cfg.legacy_formats.includes(format)));
 export function totals(data,format){
  const rows=data.rows||[],sum=k=>rows.reduce((a,r)=>a+Number(r[k]||0),0),ac=Number(data.ac||0),total=sum('ch')+ac;
  return {total,ac,extension:sum('ext'),internship:sum('est'),practice:sum('prat'),presential:format==='presencial'?sum('tp')+sum('prat')+sum('ext')+sum('est')+ac:sum('tp')+sum('prova')+sum('ext')+sum('est'),distance:format==='presencial'?sum('ead'):sum('eadAssincrona')+sum('eadSincronaMediada')+sum('eadSincrona')+ac,mediated:sum('eadSincronaMediada')};
@@ -82,7 +84,7 @@ export function validateData(data,format,reg,{submit=false,name=''}={}){
   if(Object.values(t).some(n=>!Number.isSafeInteger(n)))errors.push('Os totais ultrapassam o limite de cálculo exato.');
   if(reg.degree!=='Tecnólogo'&&Object.values(data.certs||{}).some(text=>String(text).trim()))errors.push('Certificações intermediárias são exclusivas dos cursos Tecnólogos.');
   if(!rows.length)errors.push('Inclua disciplinas.');
-  if(!formats[format]||dist.blocked)errors.push('Formato não permitido ao curso/grau/área.');
+  if(!formats[format]||dist.blocked||!allowedFormats(name,reg).includes(format))errors.push('Formato não permitido ao curso/grau/área.');
   if(Number(data.semesters)<Number(reg.semMin)||Number(data.semesters)>Number(reg.semMax))errors.push('Duração fora dos limites de integralização.');
   if(t.total<Number(reg.minHours))errors.push('CH do curso abaixo do mínimo legal cadastrado.');
   if(t.extension<minimumHours(t.total,10))errors.push(`Extensão insuficiente: mínimo ${minimumHours(t.total,10)}h, incluindo AC na base.`);
@@ -108,7 +110,7 @@ export function validateRegulation(payload){
  }
  return [...new Set(errors)];
 }
-export function courseParameters(course){const r=course.regulation?.config||{},c=course.config||{};return {...r,...c,degree:course.regulatory_degree||c.degree||r.degree,offerings:r.offerings,minHours:r.minHours,area:r.area,cine:r.cine};}
+export function courseParameters(course){const r=course.regulation?.config||{},c=course.config||{};return {...r,...c,degree:course.regulatory_degree||c.degree||r.degree,offerings:r.offerings,offering_format:course.offering_format,legacy_formats:course.legacy_formats||r.legacy_formats,minHours:r.minHours,area:r.area,cine:r.cine};}
 export function validateCourse(config){
  const errors=[];
  if(!['Bacharelado','Licenciatura','Tecnólogo'].includes(config.degree))errors.push('Selecione o grau acadêmico.');
