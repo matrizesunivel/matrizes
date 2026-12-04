@@ -48,9 +48,15 @@ export const degrees=['Bacharelado','Licenciatura','Tecnólogo'];
 export const legalFormats=(name,cfg)=>['presencial','semi','ead'].filter(f=>!distribution(name,cfg,f).blocked);
 export const regulatoryOfferings=reg=>Array.isArray(reg.config?.offerings)?reg.config.offerings:legalFormats(reg.name,reg.config||{}).map(format=>({degree:reg.config?.degree||'Bacharelado',format,emec:''}));
 export const regulatoryDegrees=reg=>[...new Set(regulatoryOfferings(reg).map(o=>o.degree))];
-export const courseLabel=c=>c.display_name||[c.name,c.regulatory_degree||c.config?.degree,formats[c.offering_format]].filter(Boolean).join(' — ');
-export const courseFormatLabel=c=>formats[c.offering_format]||(c.legacy_formats?.length?c.legacy_formats.map(f=>formats[f]||f).join(' / ')+' (cadastro anterior)':'Não definido (cadastro anterior)');
-export const availableCourseOfferings=(reg,courses)=>regulatoryOfferings(reg).filter(o=>legalFormats(reg.name,{...reg.config,degree:o.degree}).includes(o.format)&&!courses.some(c=>c.regulation_id===reg.id&&(c.regulatory_degree||c.config?.degree)===o.degree&&(c.offering_format===o.format||(!c.offering_format&&c.legacy_formats?.includes(o.format)))));
+export const courseLabel=c=>c.display_name||c.name;
+export const offeringKey=o=>JSON.stringify([o.degree,o.format]);
+export const offeringLabel=o=>[o.degree,formats[o.format]||o.format,'e-MEC: '+(o.emec||'não informado')].join(' · ');
+export const courseOfferings=c=>regulatoryOfferings(c.regulation||{name:c.name,config:c.config||{}}).map(o=>({...o}));
+export const matrixOfferings=c=>courseOfferings(c).filter(o=>degrees.includes(o.degree)&&legalFormats(c.name,{...courseParameters(c),degree:o.degree}).includes(o.format));
+export const matrixDegree=m=>m.label_degree||m.label_snapshot?.degree||m.course_snapshot?.config?.degree||m.regulation_snapshot?.config?.degree||'';
+export const sameMatrixSeries=(a,b)=>a.course_id===b.course_id&&matrixDegree(a)===matrixDegree(b)&&a.format===b.format&&String(a.year)===String(b.year)&&a.entry===b.entry;
+export const courseFormatLabel=c=>[...new Set(courseOfferings(c).map(o=>formats[o.format]||o.format))].join(' / ')||'Não definido';
+export const availableCourseOfferings=(reg,courses)=>courses.some(c=>c.regulation_id===reg.id)?[]:regulatoryOfferings(reg).filter(o=>legalFormats(reg.name,{...reg.config,degree:o.degree}).includes(o.format));
 export const allowedFormats=(name,cfg)=>legalFormats(name,cfg).filter(format=>(!Array.isArray(cfg.offerings)||cfg.offerings.some(o=>o.degree===cfg.degree&&o.format===format))&&(!cfg.offering_format||cfg.offering_format===format)&&(!Array.isArray(cfg.legacy_formats)||cfg.legacy_formats.length>0||cfg.offering_format!==null)&&(!Array.isArray(cfg.legacy_formats)||!cfg.legacy_formats.length||!!cfg.offering_format||cfg.legacy_formats.includes(format)));
 export function totals(data,format){
  const rows=data.rows||[],sum=k=>rows.reduce((a,r)=>a+Number(r[k]||0),0),ac=Number(data.ac||0),total=sum('ch')+ac;

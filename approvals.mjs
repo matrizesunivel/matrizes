@@ -1,9 +1,10 @@
+import {matrixDegree} from './domain.mjs';
 import {roles,stages,legacyStages,approvalStages,formats} from './domain.mjs';
 import {moduleLevel,effectiveAction} from './permissions.mjs';
 import {escapeHTML as esc,entryLabel} from './matrices.mjs';
 const status=value=>({draft:'Rascunho',review:'Em aprovação',approved:'Aprovada'}[value]||value);
-export const identityKey=m=>JSON.stringify([m.course_id,m.format,m.year,m.entry]);
-export const identityLabel=m=>`${formats[m.format]||m.format} · ${m.year} · ${entryLabel(m.format,m.entry)}`;
+export const identityKey=m=>JSON.stringify([m.course_id,matrixDegree(m),m.format,m.year,m.entry]);
+export const identityLabel=m=>`${matrixDegree(m)?matrixDegree(m)+' · ':''}${formats[m.format]||m.format} · ${m.year} · ${entryLabel(m.format,m.entry)}`;
 export function approvalGroups(matrices,courses){
  const groups=new Map();for(const matrix of matrices){if(matrix.deleted_at)continue;const course=courses.find(c=>c.id===matrix.course_id)||matrix.course_snapshot||{id:matrix.course_id,name:'Curso não identificado',assignees:{}};if(!groups.has(matrix.course_id))groups.set(matrix.course_id,{course,matrices:[],identities:new Map()});const group=groups.get(matrix.course_id),key=identityKey(matrix);group.matrices.push(matrix);if(!group.identities.has(key))group.identities.set(key,[]);group.identities.get(key).push(matrix);}
  return [...groups.values()].sort((a,b)=>a.course.name.localeCompare(b.course.name,'pt-BR'));
