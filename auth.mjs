@@ -8,6 +8,7 @@ const auth=async(path,body,bearer)=>{
 };
 function save(data){data.user??=session?.user;data.expires_at??=Math.floor(Date.now()/1000)+Number(data.expires_in||3600);session=data;sessionStorage.setItem(key,JSON.stringify(data));}
 export async function login(){
+ if(location.hash==='#aprovacoes')sessionStorage.setItem('univel.navigation.after-login','approvals');
  const raw=crypto.getRandomValues(new Uint8Array(32));const verifier=btoa(String.fromCharCode(...raw)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');sessionStorage.setItem('univel.pkce',verifier);
  const challenge=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
  const redirect=location.origin+location.pathname;

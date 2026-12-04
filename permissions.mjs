@@ -5,11 +5,11 @@ const readOnly=new Set(['dashboard','history','notifications']);
 export const approvedDefaults=Object.fromEntries([...institutionalProfiles,'area'].map(profile=>{
  const mod=Object.fromEntries(Object.keys(modules).map(k=>[k,k==='users'?0:1]));
  if(profile==='admin')for(const key of Object.keys(mod))mod[key]=readOnly.has(key)?1:2;
- if(profile==='coordinator')for(const key of ['courses','matrices','documents'])mod[key]=2;
+ if(profile==='coordinator')for(const key of ['courses','matrices','documents','ai'])mod[key]=2;
  if(['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile))mod.approvals=2;
  if(profile==='regulation')for(const key of ['regulations','ai','documents'])mod[key]=2;
  if(profile==='academic')mod.substitutions=2;
- return [profile,{profile,modules:mod,actions:{submit:profile==='coordinator',approve:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),return:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),review:['coordinator','admin'].includes(profile),delete:['coordinator','admin'].includes(profile),export:false,ai:false},revision:1}];
+ return [profile,{profile,modules:mod,actions:{submit:profile==='coordinator',approve:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),return:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),review:['coordinator','admin'].includes(profile),delete:['coordinator','admin'].includes(profile),export:false,ai:profile==='coordinator'},revision:1}];
 }));
 export function inheritedLevel(person,module,courseId){
  if(module==='audit')module='users';
