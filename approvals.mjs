@@ -30,7 +30,7 @@ export function stepsMarkup(matrix){return `<ol class="approval-steps" style="--
 export function matrixApprovalMarkup(snapshot,person,fromApprovals=false){
  const {matrix,course,events=[]}=snapshot;
  const corrections=events.filter(e=>e.type==='matrix_return'&&e.detail?.reason);
- const correction=corrections.at(-1);
+ const correction=matrix.status==='approved'?null:corrections.at(-1);
  return `${correction?`<section class="notice matrix-requested-changes"><h3>Última solicitação de ajustes</h3><p>${esc(correction.detail.actor_name||correction.actor)} · ${esc(new Date(correction.created_at).toLocaleString('pt-BR'))} · Rodada ${esc(correction.detail.round??'—')}</p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(correction.detail.reason)}</div></section>`:''}${fromApprovals?`<section class="panel"><div class="panel-head"><h2>Análise da matriz</h2></div><div class="panel-body">${stepsMarkup(matrix)}<div class="actions">${canDecide(person,matrix,course,'approve')?'<button class="btn primary" id="matrix-approve-stage">Aprovar etapa</button>':''}${canDecide(person,matrix,course,'return')?'<button class="btn danger" id="matrix-request-adjustment">Solicitar ajuste</button>':''}<button class="btn" id="matrix-back-approvals">Voltar às aprovações</button></div></div></section>`:''}`;
 }
 export function decisionDialog(root,matrix,course,action){return new Promise(resolve=>{
