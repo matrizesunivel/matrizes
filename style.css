@@ -144,3 +144,14 @@ tr.libras-highlight td{background:#fff0c9!important;color:#593a00;font-weight:70
 .period-tools,.matrix-movement-tools .actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.period-wrap{gap:8px;flex-wrap:wrap}.move-handle{cursor:grab;touch-action:pan-y;border:1px solid #b5cadb;background:#fff;border-radius:4px;color:#163b91;padding:2px 5px;font:inherit}.move-handle:active{cursor:grabbing}.discipline-pick,.discipline-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:3px}.discipline-pick input{width:14px!important;min-width:0!important}.matrix-movement-tools{margin:8px 0 12px}.move-drop-before{outline:3px solid #2357ba;outline-offset:-3px}.move-drop-after{outline:3px solid #079dd2;outline-offset:-3px}.move-dragging{opacity:.55}.cert-item.cert-review{border:2px solid #c58b24;background:#fff7df;padding:10px;border-radius:6px}.matrix-move-dialog{max-width:480px;width:calc(100% - 40px);border:1px solid #ccdbe5;border-radius:10px;padding:24px}.matrix-move-dialog label{display:block;margin:12px 0}.matrix-move-dialog select{width:100%}
 
 .move-handle{touch-action:none;user-select:none;-webkit-user-select:none}.move-drop-before{outline:none;box-shadow:inset 0 4px #2357ba}.move-drop-after{outline:none;box-shadow:inset 0 -4px #2357ba}
+
+/* Inline discipline controls must not enlarge the row. */
+.matrix-editor-page #matrix-table .discipline-name-cell{display:flex;align-items:center;gap:5px;min-width:0}
+.matrix-editor-page #matrix-table .discipline-name-cell>input[data-field=name]{flex:1 1 0;width:0;min-width:0}
+.matrix-editor-page #matrix-table .discipline-pick{display:inline-flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;gap:3px;margin:0}
+.matrix-editor-page #matrix-table .discipline-pick input[type=checkbox]{width:12px!important;height:12px;min-width:0;margin:0;padding:0;flex:0 0 12px}
+.matrix-editor-page #matrix-table .discipline-pick .move-handle{display:inline-flex;align-items:center;justify-content:center;width:16px;height:18px;padding:0;border-color:transparent;background:transparent;line-height:1;font-size:13px;color:#607b8f}
+.matrix-editor-page #matrix-table .discipline-actions{flex-wrap:nowrap;align-items:center;gap:2px;min-width:0}
+.matrix-editor-page #matrix-table .discipline-actions .btn{display:inline-flex;flex:1 1 0;align-items:center;justify-content:center;min-width:0;max-width:18px;height:20px;margin:0;padding:0;font-size:12px;line-height:1;background:transparent;border-color:transparent}
+.matrix-editor-page #matrix-table .discipline-pick .move-handle:hover,.matrix-editor-page #matrix-table .discipline-actions .btn:hover{background:#edf4fa;border-color:#b5cadb}
+.matrix-editor-page #matrix-table .discipline-pick .move-handle:focus-visible,.matrix-editor-page #matrix-table .discipline-actions .btn:focus-visible{outline:2px solid #2357ba;outline-offset:1px}
