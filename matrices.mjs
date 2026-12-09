@@ -20,6 +20,82 @@ export function summaryMarkup(data,format){
 }
 export const matrixEditingHint='Edite diretamente as células. Cada módulo/semestre admite múltiplas disciplinas. Em cursos de Licenciatura, a coluna Núcleo (I a IV) é obrigatória e aparece automaticamente.';
 export const periodLabel=(format,period)=>format==='presencial'?period+'º SEMESTRE':moduleLabel(period);
+export const periodCount=matrix=>Number(matrix.data.semesters)*(matrix.format==='presencial'?1:2);
+function movablePeriod(matrix,period){
+ if(matrix.status!=='draft')throw Error('Somente rascunhos podem ser reorganizados.');
+ if(!Array.isArray(matrix.data.rows)||matrix.data.rows.some(row=>!Number.isInteger(Number(row.period))||Number(row.period)<1||Number(row.period)>periodCount(matrix)))throw Error('Corrija os períodos inválidos antes de reorganizar.');
+ if(!Number.isInteger(period)||period<1||period>periodCount(matrix))throw Error('Período inválido.');
+ if(period<=Number(matrix.locked_periods||0))throw Error('Períodos concluídos não podem ser movidos, deslocados ou receber disciplinas.');
+}
+export function movePeriod(matrix,from,to){
+ movablePeriod(matrix,from);movablePeriod(matrix,to);
+ const data=structuredClone(matrix.data);if(from===to)return data;
+ const sequence=Array.from({length:periodCount(matrix)},(_,i)=>i+1);
+ sequence.splice(to-1,0,sequence.splice(from-1,1)[0]);
+ const positions=new Map(sequence.map((old,index)=>[old,index+1]));
+ data.rows=data.rows.map(row=>({...row,period:positions.get(Number(row.period))})).sort((a,b)=>a.period-b.period);
+ return data;
+}
+export function moveDisciplines(matrix,indices,to,position=Infinity){
+ movablePeriod(matrix,to);
+ const chosen=[...new Set(indices)].sort((a,b)=>a-b);
+ if(!chosen.length)throw Error('Selecione ao menos uma disciplina.');
+ for(const index of chosen){if(!Number.isInteger(index)||!matrix.data.rows[index])throw Error('Disciplina não encontrada.');movablePeriod(matrix,Number(matrix.data.rows[index].period));}
+ if(position!==Infinity&&(!Number.isInteger(position)||position<0))throw Error('Posição inválida.');
+ const data=structuredClone(matrix.data),picked=new Set(chosen),moved=chosen.map(index=>({...data.rows[index],period:to})),remaining=data.rows.filter((_,index)=>!picked.has(index));
+ const groups=Array.from({length:periodCount(matrix)},(_,i)=>remaining.filter(row=>Number(row.period)===i+1));
+ groups[to-1].splice(Math.min(position,groups[to-1].length),0,...moved);data.rows=groups.flat();return data;
+}
+export function movementToolbar(matrix,editable,state){
+ if(!editable)return '';
+ return `<div class="matrix-movement-tools"><p class="compact-note">Arraste pela alça ⠿ para mover blocos ou disciplinas. A sequência e os anos são atualizados automaticamente. As alterações dependem de Salvar rascunho.</p><div class="actions"><button type="button" class="btn" id="move-selected">Mover disciplinas selecionadas</button><button type="button" class="btn" id="undo-movement" ${state.undo.length?'':'disabled'}>Desfazer movimentação</button></div><p id="movement-feedback" role="status" aria-live="polite"></p></div>`;
+}
+function moveDialog(root,matrix,block,from,indices){return new Promise(resolve=>{
+ const dialog=document.createElement('dialog');dialog.className='matrix-move-dialog';
+ const locked=Number(matrix.locked_periods||0),max=periodCount(matrix),periods=Array.from({length:max-locked},(_,i)=>i+locked+1);
+ dialog.innerHTML=`<h3>${block?'Mover '+esc(periodLabel(matrix.format,from)):'Mover '+indices.length+' disciplina(s)'}</h3><p>${block?'Os demais blocos serão deslocados automaticamente.':'As disciplinas selecionadas serão mantidas na ordem atual.'}</p><form><label>Posição de destino<select name="period">${periods.map(p=>`<option value="${p}" ${p===from?'selected':''}>${esc(periodLabel(matrix.format,p))}</option>`).join('')}</select></label>${block?'':'<label>Posição no período<select name="position"></select></label>'}<div class="actions"><button type="button" class="btn" data-cancel>Cancelar</button><button class="btn primary" type="submit">Mover</button></div></form>`;
+ root.append(dialog);const form=dialog.querySelector('form');
+ const update=()=>{if(block)return;const chosen=new Set(indices),count=matrix.data.rows.filter((row,index)=>!chosen.has(index)&&Number(row.period)===Number(form.elements.period.value)).length;form.elements.position.innerHTML=Array.from({length:count+1},(_,i)=>`<option value="${i}">${i===count?'Ao final':i===0?'No início':'Antes da disciplina '+(i+1)}</option>`).join('');form.elements.position.value=String(count);};
+ form.elements.period.onchange=update;update();let done=false;const finish=value=>{if(done)return;done=true;dialog.close();dialog.remove();resolve(value);};
+ dialog.querySelector('[data-cancel]').onclick=()=>finish(null);dialog.oncancel=e=>{e.preventDefault();finish(null);};form.onsubmit=e=>{e.preventDefault();finish({period:Number(form.elements.period.value),position:block?0:Number(form.elements.position.value)});};dialog.showModal();form.elements.period.focus();
+});}
+export function bindMatrixMovement({root,matrix,editable,state,apply,safe}){
+ if(!editable)return;
+ const table=root.querySelector('#matrix-table'),hasCerts=()=>Object.entries(matrix.data.certs||{}).some(([period,text])=>Number(period)>Number(matrix.locked_periods||0)&&String(text).trim());
+ const perform=(next,period)=>{
+  if(JSON.stringify(next.rows)===JSON.stringify(matrix.data.rows))return;
+  state.undo.push({data:structuredClone(matrix.data),certReview:state.certReview});if(state.undo.length>30)state.undo.shift();
+  if(hasCerts())state.certReview=true;
+  apply(next);root.querySelector(`[data-block="${period}"]`)?.scrollIntoView({block:'nearest'});
+  const feedback=root.querySelector('#movement-feedback');if(feedback)feedback.textContent='Sequência atualizada. Alterações ainda não salvas.';
+ };
+ const picked=()=>[...root.querySelectorAll('[data-pick-row]:checked')].map(el=>Number(el.dataset.pickRow));
+ const chooseRows=indices=>safe(async()=>{if(!indices.length)throw Error('Selecione ao menos uma disciplina.');const answer=await moveDialog(root,matrix,false,Number(matrix.data.rows[indices[0]].period),indices);if(answer)perform(moveDisciplines(matrix,indices,answer.period,answer.position),answer.period);});
+ root.querySelectorAll('[data-move-block]').forEach(button=>button.onclick=()=>safe(async()=>{const from=Number(button.dataset.moveBlock),answer=await moveDialog(root,matrix,true,from,[]);if(answer)perform(movePeriod(matrix,from,answer.period),answer.period);}));
+ root.querySelectorAll('[data-move-row]').forEach(button=>button.onclick=()=>chooseRows([Number(button.dataset.moveRow)]));
+ root.querySelector('#move-selected').onclick=()=>chooseRows(picked());
+ root.querySelector('#undo-movement').onclick=()=>{const previous=state.undo.pop();if(!previous)return;state.certReview=previous.certReview;apply(previous.data);};
+ // Non-movement edits invalidate undo snapshots so no subsequent edit can be lost.
+ const invalidate=()=>{state.undo=[];const button=root.querySelector('#undo-movement');if(button)button.disabled=true;};
+ table.addEventListener('input',event=>{if(event.target.matches('[data-field],#ac'))invalidate();});
+ root.querySelectorAll('#duration,[data-cert],[data-cert-check]').forEach(el=>el.addEventListener('input',invalidate));
+ root.querySelectorAll('[data-add],[data-remove]').forEach(el=>el.addEventListener('click',invalidate));
+ // Pointer capture provides the same drag behavior with mouse, pen and touch.
+ let dragging=null,frame=0;
+ const clean=()=>{table.querySelectorAll('.move-drop-before,.move-drop-after,.move-dragging').forEach(el=>el.classList.remove('move-drop-before','move-drop-after','move-dragging'));};
+ const destination=()=>{const element=document.elementFromPoint(dragging.x,dragging.y),body=element?.closest('[data-block]');if(!body||!table.contains(body)||Number(body.dataset.block)<=Number(matrix.locked_periods||0))return null;return {body,element,to:Number(body.dataset.block)};};
+ const mark=()=>{clean();const dest=destination();if(!dest)return;const target=dragging.block?dest.body:dest.element.closest('[data-row]')||dest.body,after=dragging.block?dragging.index<dest.to:dragging.y>target.getBoundingClientRect().top+target.getBoundingClientRect().height/2;target.classList.add(after?'move-drop-after':'move-drop-before');};
+ const scroll=()=>{if(!dragging?.active)return;const delta=dragging.y<75?-14:dragging.y>window.innerHeight-75?14:0;if(delta){window.scrollBy(0,delta);mark();}frame=requestAnimationFrame(scroll);};
+ root.querySelectorAll('[data-drag-block],[data-drag-row]').forEach(handle=>{
+  handle.draggable=false;
+  handle.onpointerdown=event=>{if(event.button!==0||!event.isPrimary)return;event.preventDefault();const block=handle.hasAttribute('data-drag-block'),index=Number(block?handle.dataset.dragBlock:handle.dataset.dragRow),selected=picked();dragging={...(block?{block:true,index}:{block:false,indices:selected.includes(index)?selected:[index]}),x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,active:false};handle.setPointerCapture(event.pointerId);};
+  handle.onpointermove=event=>{if(!dragging)return;dragging.x=event.clientX;dragging.y=event.clientY;if(!dragging.active&&Math.hypot(event.clientX-dragging.startX,event.clientY-dragging.startY)>5){dragging.active=true;frame=requestAnimationFrame(scroll);}if(dragging.active){event.preventDefault();mark();}};
+  const cancel=()=>{cancelAnimationFrame(frame);dragging=null;clean();};
+  handle.onpointercancel=cancel;
+  handle.onlostpointercapture=cancel;
+  handle.onpointerup=event=>{if(!dragging)return;dragging.x=event.clientX;dragging.y=event.clientY;const move=dragging,dest=move.active?destination():null;cancel();if(handle.hasPointerCapture(event.pointerId))handle.releasePointerCapture(event.pointerId);if(!dest)return;safe(async()=>{if(move.block){perform(movePeriod(matrix,move.index,dest.to),dest.to);return;}const target=dest.element.closest('[data-row]');let position=Infinity;if(target){const index=Number(target.dataset.row),selected=new Set(move.indices),remaining=matrix.data.rows.map((row,index)=>({row,index})).filter(x=>Number(x.row.period)===dest.to&&!selected.has(x.index));const at=remaining.findIndex(x=>x.index===index);if(at>=0)position=at+(event.clientY>target.getBoundingClientRect().top+target.getBoundingClientRect().height/2?1:0);}perform(moveDisciplines(matrix,move.indices,dest.to,position),dest.to);});};
+ });
+}
 export function identificationMarkup({matrix:m,course:c,regulation:r},editable=false){
  const cfg={...r.config,...courseParameters({...c,regulation:r})},d=distribution(c.name,cfg,m.format),t=totals(m.data,m.format);
  const field=(label,value,extra='')=>'<label class="matrix-reference-field"><span>'+esc(label)+'</span><input readonly value="'+esc(value)+'" '+extra+'></label>';
@@ -35,7 +111,7 @@ export function matrixTableMarkup({matrix:m,course:c,regulation:r},editable){
  const disabled=on=>on?'':'disabled',integer=(key,value,on)=>`<input data-field="${key}" type="number" min="0" step="1" value="${esc(value??0)}" ${disabled(on)} aria-label="${esc(labels[key])}">`;
  const sumrow=(label,period,cls)=>{const v=periodTotals(d,m.format,period);return `<tr class="${cls}" data-totals="${period??'all'}"><td></td><td>${label}</td><td></td>${lic?'<td></td>':''}${['ch',...columns].map(k=>`<td data-total="${k}">${v[k]}</td>`).join('')}${pres?'<td></td>':''}<td></td><td></td></tr>`;};
  let html=Array.from({length:count},(_,i)=>{const period=i+1,locked=period<=Number(m.locked_periods||0),on=editable&&!locked;
- return `<tbody><tr class="period"><td colspan="${span}"><div class="period-wrap"><strong>${periodLabel(m.format,period)}${locked?' · concluído (protegido)':''}</strong>${on?`<button type="button" class="btn tiny" data-add="${period}">+ Disciplina</button>`:''}</div></td></tr><tr><th>Nº</th><th class="name">DISCIPLINA</th><th>EIXO</th>${lic?'<th>NÚCLEO</th>':''}<th>CH TOTAL</th>${columns.map(k=>`<th>${labels[k]}</th>`).join('')}${pres?'<th title="Disciplinas online têm carga horária integral a distância e gestão em parceria com o NEAD.">É disciplina online (DO)? ⓘ</th>':''}<th>A DISCIPLINA É TC?</th><th>AÇÃO</th></tr>${d.rows.map((row,j)=>({row,j})).filter(({row})=>Number(row.period)===period).map(({row,j},n)=>`<tr data-row="${j}"><td>${n+1}</td><td><input data-field="name" value="${esc(row.name)}" maxlength="2000" aria-label="Disciplina ${n+1}, período ${period}" ${disabled(on)}></td><td><select data-field="axis" aria-label="Eixo" ${disabled(on)}><option value="">Selecionar</option>${[...new Set([...(config.axes||[]),...(row.axis?[row.axis]:[])])].map(a=>`<option value="${esc(a)}" ${a===row.axis?'selected':''}>${esc(a)}</option>`).join('')}</select></td>${lic?`<td><select data-field="nucleus" aria-label="Núcleo" ${disabled(on)}><option value="">Selecionar</option>${Object.entries(nucleusLabels).map(([k,label])=>`<option value="${k}" ${row.nucleus===k?'selected':''}>${label}</option>`).join('')}</select></td>`:''}<td>${integer('ch',row.ch,on)}</td>${columns.map(k=>`<td>${integer(k,row[k],on)}</td>`).join('')}${pres?`<td><input data-field="online" type="checkbox" aria-label="Disciplina online" ${row.online?'checked':''} ${disabled(on)}></td>`:''}<td><input data-field="tc" type="checkbox" aria-label="Disciplina é TC" ${row.tc?'checked':''} ${disabled(on)}></td><td>${on?`<button class="btn tiny danger" data-remove="${j}" title="Excluir disciplina">✕</button>`:''}</td></tr>`).join('')}${sumrow('TOTAL DO '+(pres?'SEMESTRE':'MÓDULO'),period,'subtotal')}</tbody>`;
+ return `<tbody data-block="${period}"><tr class="period"><td colspan="${span}"><div class="period-wrap"><strong>${periodLabel(m.format,period)}${locked?' · concluído (protegido)':''}</strong>${on?`<div class="period-tools"><button type="button" class="btn tiny move-handle" draggable="true" data-drag-block="${period}" aria-label="Arrastar ${periodLabel(m.format,period)}" title="Arraste para mover o bloco inteiro">⠿</button><button type="button" class="btn tiny" data-move-block="${period}">Mover ${pres?'semestre':'módulo'}</button><button type="button" class="btn tiny" data-add="${period}">+ Disciplina</button></div>`:''}</div></td></tr><tr><th>Nº</th><th class="name">DISCIPLINA</th><th>EIXO</th>${lic?'<th>NÚCLEO</th>':''}<th>CH TOTAL</th>${columns.map(k=>`<th>${labels[k]}</th>`).join('')}${pres?'<th title="Disciplinas online têm carga horária integral a distância e gestão em parceria com o NEAD.">É disciplina online (DO)? ⓘ</th>':''}<th>A DISCIPLINA É TC?</th><th>AÇÃO</th></tr>${d.rows.map((row,j)=>({row,j})).filter(({row})=>Number(row.period)===period).map(({row,j},n)=>`<tr data-row="${j}"><td><span>${n+1}</span>${on?`<div class="discipline-pick"><input type="checkbox" data-pick-row="${j}" aria-label="Selecionar disciplina ${n+1}, período ${period}"><button type="button" draggable="true" class="move-handle" data-drag-row="${j}" aria-label="Arrastar disciplina ${n+1}, período ${period}" title="Arraste para reorganizar a disciplina">⠿</button></div>`:''}</td><td><input data-field="name" value="${esc(row.name)}" maxlength="2000" aria-label="Disciplina ${n+1}, período ${period}" ${disabled(on)}></td><td><select data-field="axis" aria-label="Eixo" ${disabled(on)}><option value="">Selecionar</option>${[...new Set([...(config.axes||[]),...(row.axis?[row.axis]:[])])].map(a=>`<option value="${esc(a)}" ${a===row.axis?'selected':''}>${esc(a)}</option>`).join('')}</select></td>${lic?`<td><select data-field="nucleus" aria-label="Núcleo" ${disabled(on)}><option value="">Selecionar</option>${Object.entries(nucleusLabels).map(([k,label])=>`<option value="${k}" ${row.nucleus===k?'selected':''}>${label}</option>`).join('')}</select></td>`:''}<td>${integer('ch',row.ch,on)}</td>${columns.map(k=>`<td>${integer(k,row[k],on)}</td>`).join('')}${pres?`<td><input data-field="online" type="checkbox" aria-label="Disciplina online" ${row.online?'checked':''} ${disabled(on)}></td>`:''}<td><input data-field="tc" type="checkbox" aria-label="Disciplina é TC" ${row.tc?'checked':''} ${disabled(on)}></td><td>${on?`<div class="discipline-actions"><button type="button" class="btn tiny" data-move-row="${j}" title="Mover disciplina" aria-label="Mover disciplina ${n+1}, período ${period}">↕</button><button type="button" class="btn tiny danger" data-remove="${j}" title="Excluir disciplina">✕</button></div>`:''}</td></tr>`).join('')}${sumrow('TOTAL DO '+(pres?'SEMESTRE':'MÓDULO'),period,'subtotal')}</tbody>`;
  }).join('');
  html+=`<tbody>${sumrow('TOTAL GERAL DA MATRIZ',undefined,'grand')}</tbody><tbody class="matrix-ac"><tr><td>—</td><td colspan="2"><strong>ATIVIDADES COMPLEMENTARES</strong></td><td colspan="${span-3}"><label>CH (h): <input id="ac" type="number" min="0" step="1" value="${esc(d.ac)}" ${disabled(editable)} aria-label="Carga horária de atividades complementares"></label></td></tr></tbody>${lic?'':`<tbody class="optional-libras"><tr><td>—</td><td><strong>LIBRAS (OPTATIVA)</strong></td><td colspan="${span-2}">Carga horária: 80 h · fora do total da matriz</td></tr></tbody>`}`;
  const colKeys=['number','name','axis',...(lic?['nucleus']:[]),'ch',...columns,...(pres?['online']:[]),'tc','action'],fixed={number:3,name:24,axis:10,nucleus:8,online:4,tc:4,action:4},remaining=100-colKeys.reduce((sum,key)=>sum+(fixed[key]||0),0),numericCount=colKeys.filter(key=>!fixed[key]).length;
@@ -74,4 +150,24 @@ export function newMatrixPage({root,shell,panel,api,courses,matrices,canEdit,saf
  form.elements.course_id.onchange=courseChanged;form.elements.offering.onchange=offeringChanged;form.elements.entry.onchange=check;form.elements.year.oninput=check;courseChanged();guardIntegerInputs(root);
  root.querySelector('#existing-matrix').onclick=()=>safe(()=>open(existing.id));
  form.onsubmit=e=>{e.preventDefault();safe(async()=>{check();if(existing)return;const label=selected(),semesters=Number(form.elements.semesters.value),error=durationError({rows:[],certs:{}},semesters,label.format,0,courseParameters(course()));if(error)throw Error(error);const matrix=await api('matrix_create',{course_id:course().id,degree:label.degree,format:label.format,regulation_revision:course().regulation.revision,data:{semesters,ac:0,rows:[],certs:{}},year:Number(form.elements.year.value),entry:form.elements.entry.value});await open(matrix.id);});};
+}
+export function copiedMatrixSnapshot(source,course,year,entry){
+ const origin=source.matrix,degree=matrixDegree(origin),label=matrixOfferings(course).find(o=>o.degree===degree&&o.format===origin.format);
+ if(!['draft','approved'].includes(origin.status)||!origin.id)throw Error('Selecione uma matriz aprovada ou um rascunho salvo.');
+ if(course.id!==origin.course_id||!label)throw Error('A etiqueta da matriz de origem não está permitida no curso atual.');
+ if(!Number.isInteger(year)||year<2020||year>2100||!Object.hasOwn(entryOptions(origin.format),entry))throw Error('Ano ou entrada inválidos.');
+ if(year===Number(origin.year)&&entry===origin.entry)throw Error('Escolha outro ano ou outra entrada para a nova matriz.');
+ const data=structuredClone(origin.data);delete data._calculation;
+ const currentCourse={...course,regulatory_degree:degree,config:{...course.config,degree}};
+ const regulation={...course.regulation,config:{...course.regulation.config,...course.config,degree}};
+ return {matrix:{id:null,course_id:course.id,label_degree:degree,label_snapshot:{...label,regulation_id:course.regulation_id},format:origin.format,year,entry,version:'1',status:'draft',revision:0,round:0,step:0,locked_periods:0,data,source_matrix_id:origin.id,source_matrix_revision:origin.revision,source_matrix_version:origin.version},course:currentCourse,regulation,events:[]};
+}
+export function copyMatrixPage({root,shell,panel,source,course,matrices,safe,prepare,open,back}){
+ const m=source.matrix,entries=entryOptions(m.format),year=Number(m.year),first=Object.keys(entries).find(entry=>entry!==m.entry)||Object.keys(entries)[0];
+ shell(panel('Criar matriz a partir desta','<button class="btn" id="copy-back">← Voltar</button><p>A nova matriz manterá curso, grau e formato. Disciplinas, cargas horárias, AC e certificações serão aproveitadas. A origem permanece intacta, e aprovações e solicitações de ajustes não serão copiadas.</p><p class="notice"><strong>'+esc(course.name)+'</strong> · '+esc(offeringLabel(m.label_snapshot||{degree:matrixDegree(m),format:m.format,emec:''}))+' · Origem: '+esc(m.year)+' · '+esc(entryLabel(m.format,m.entry))+' · versão '+esc(m.version)+'</p><form id="copy-matrix-form"><div class="fields"><label>Ano da nova matriz<input name="year" type="number" min="2020" max="2100" step="1" value="'+year+'" required></label><label>Entrada da nova matriz<select name="entry">'+Object.entries(entries).map(([value,label])=>'<option value="'+value+'" '+(value===first?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div><p id="copy-feedback" class="notice" aria-live="polite"></p><div class="actions"><button class="btn primary" id="prepare-copy">Preparar rascunho</button><button type="button" class="btn" id="open-copy-existing" hidden>Abrir matriz existente</button></div></form>'));
+ const form=root.querySelector('#copy-matrix-form');let existing;
+ const check=()=>{existing=matrices.filter(x=>x.course_id===m.course_id&&matrixDegree(x)===matrixDegree(m)&&x.format===m.format&&String(x.year)===form.elements.year.value&&x.entry===form.elements.entry.value&&!x.deleted_at).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0];const same=Number(form.elements.year.value)===year&&form.elements.entry.value===m.entry;root.querySelector('#prepare-copy').disabled=!!existing||same;root.querySelector('#open-copy-existing').hidden=!existing;root.querySelector('#copy-feedback').textContent=existing?'Já existe matriz para este destino. Abra o registro existente; ele não será sobrescrito.':same?'Escolha outro ano ou outra entrada.':'O conteúdo será preparado na tela. Use Salvar rascunho para gravar a nova matriz e iniciar seu processo independente.';};
+ form.elements.year.oninput=check;form.elements.entry.onchange=check;check();guardIntegerInputs(root);
+ root.querySelector('#copy-back').onclick=back;root.querySelector('#open-copy-existing').onclick=()=>safe(()=>open(existing.id));
+ form.onsubmit=event=>{event.preventDefault();safe(async()=>{check();if(existing||root.querySelector('#prepare-copy').disabled)return;const result=copiedMatrixSnapshot(source,course,Number(form.elements.year.value),form.elements.entry.value),error=durationError(result.matrix.data,result.matrix.data.semesters,m.format,0,courseParameters(course));if(error)throw Error(error);await prepare(result);});};
 }
