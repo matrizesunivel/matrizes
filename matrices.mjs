@@ -33,7 +33,8 @@ export function movePeriod(matrix,from,to){
  const sequence=Array.from({length:periodCount(matrix)},(_,i)=>i+1);
  sequence.splice(to-1,0,sequence.splice(from-1,1)[0]);
  const positions=new Map(sequence.map((old,index)=>[old,index+1]));
- data.rows=data.rows.map(row=>({...row,period:positions.get(Number(row.period))})).sort((a,b)=>a.period-b.period);
+ const locked=Number(matrix.locked_periods||0),protectedRows=data.rows.filter(row=>Number(row.period)<=locked);
+ data.rows=[...protectedRows,...data.rows.filter(row=>Number(row.period)>locked).map(row=>({...row,period:positions.get(Number(row.period))})).sort((a,b)=>a.period-b.period)];
  return data;
 }
 export function moveDisciplines(matrix,indices,to,position=Infinity){
@@ -44,7 +45,7 @@ export function moveDisciplines(matrix,indices,to,position=Infinity){
  if(position!==Infinity&&(!Number.isInteger(position)||position<0))throw Error('Posição inválida.');
  const data=structuredClone(matrix.data),picked=new Set(chosen),moved=chosen.map(index=>({...data.rows[index],period:to})),remaining=data.rows.filter((_,index)=>!picked.has(index));
  const groups=Array.from({length:periodCount(matrix)},(_,i)=>remaining.filter(row=>Number(row.period)===i+1));
- groups[to-1].splice(Math.min(position,groups[to-1].length),0,...moved);data.rows=groups.flat();return data;
+ groups[to-1].splice(Math.min(position,groups[to-1].length),0,...moved);const locked=Number(matrix.locked_periods||0);data.rows=[...remaining.filter(row=>Number(row.period)<=locked),...groups.slice(locked).flat()];return data;
 }
 export function movementToolbar(matrix,editable,state){
  if(!editable)return '';
@@ -93,7 +94,7 @@ export function bindMatrixMovement({root,matrix,editable,state,apply,safe}){
   const cancel=()=>{cancelAnimationFrame(frame);dragging=null;clean();};
   handle.onpointercancel=cancel;
   handle.onlostpointercapture=cancel;
-  handle.onpointerup=event=>{if(!dragging)return;dragging.x=event.clientX;dragging.y=event.clientY;const move=dragging,dest=move.active?destination():null;cancel();if(handle.hasPointerCapture(event.pointerId))handle.releasePointerCapture(event.pointerId);if(!dest)return;safe(async()=>{if(move.block){perform(movePeriod(matrix,move.index,dest.to),dest.to);return;}const target=dest.element.closest('[data-row]');let position=Infinity;if(target){const index=Number(target.dataset.row),selected=new Set(move.indices),remaining=matrix.data.rows.map((row,index)=>({row,index})).filter(x=>Number(x.row.period)===dest.to&&!selected.has(x.index));const at=remaining.findIndex(x=>x.index===index);if(at>=0)position=at+(event.clientY>target.getBoundingClientRect().top+target.getBoundingClientRect().height/2?1:0);}perform(moveDisciplines(matrix,move.indices,dest.to,position),dest.to);});};
+  handle.onpointerup=event=>{if(!dragging)return;dragging.x=event.clientX;dragging.y=event.clientY;const move=dragging,dest=move.active?destination():null;cancel();if(handle.hasPointerCapture(event.pointerId))handle.releasePointerCapture(event.pointerId);if(!dest)return;safe(async()=>{if(move.block){perform(movePeriod(matrix,move.index,dest.to),dest.to);return;}const target=dest.element.closest('[data-row]');let position=Infinity;if(target){const index=Number(target.dataset.row),selected=new Set(move.indices);if(selected.has(index))return;const remaining=matrix.data.rows.map((row,index)=>({row,index})).filter(x=>Number(x.row.period)===dest.to&&!selected.has(x.index));const at=remaining.findIndex(x=>x.index===index);if(at>=0)position=at+(event.clientY>target.getBoundingClientRect().top+target.getBoundingClientRect().height/2?1:0);}perform(moveDisciplines(matrix,move.indices,dest.to,position),dest.to);});};
  });
 }
 export function identificationMarkup({matrix:m,course:c,regulation:r},editable=false){
