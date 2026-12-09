@@ -44,3 +44,8 @@ export function actionAllowed(person,action,courseId){
  });
 }
 export function effectiveAction(person,action,courseId){const module=['approve','return'].includes(action)?'approvals':action==='ai'?'ai':'matrices';return moduleLevel(person,module,courseId)>=(action==='export'?1:2)&&actionAllowed(person,action,courseId);}
+
+export function canCreateCourse(person,regulation){
+ if(moduleLevel(person,'courses')<2)return false;
+ return person.profiles?.includes('admin')||!!(person.profiles?.includes('coordinator')&&person.regulation_ids?.includes(regulation?.id));
+}
