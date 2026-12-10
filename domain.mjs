@@ -34,6 +34,14 @@ export function minimumHours(total,percent){
  const value=(BigInt(total)*numerator+denominator-1n)/denominator;
  return value>BigInt(Number.MAX_SAFE_INTEGER)?NaN:Number(value);
 }
+// Missing type is deliberately interpreted using legacy values, including approved snapshots.
+export function internshipRequirement(cfg){
+ const type=cfg.internshipType??(cfg.internshipPercent===null?'none':'percent');
+ const value=type==='hours'?cfg.internshipHours:type==='percent'?cfg.internshipPercent:null;
+ const valid=type==='none'||(['percent','hours'].includes(type)&&typeof value==='number'&&Number.isFinite(value)&&value>=0&&(type==='percent'?value<=100:Number.isSafeInteger(value)));
+ return {type,value,valid};
+}
+export function internshipMinimum(total,cfg){const r=internshipRequirement(cfg);return !r.valid?NaN:r.type==='none'?0:r.type==='hours'?r.value:minimumHours(total,r.value);}
 export function distribution(name,cfg,format){
  const n=normal(name),exclusive=['direito','medicina','enfermagem','odontologia','psicologia'].some(x=>new RegExp('(^|[^a-z])'+x+'([^a-z]|$)').test(n));
  if(exclusive&&format!=='presencial')return {blocked:true,pres:0,comp:0};
@@ -94,7 +102,9 @@ export function validateData(data,format,reg,{submit=false,name=''}={}){
   if(Number(data.semesters)<Number(reg.semMin)||Number(data.semesters)>Number(reg.semMax))errors.push('Duração fora dos limites de integralização.');
   if(t.total<Number(reg.minHours))errors.push('CH do curso abaixo do mínimo legal cadastrado.');
   if(t.extension<minimumHours(t.total,10))errors.push(`Extensão insuficiente: mínimo ${minimumHours(t.total,10)}h, incluindo AC na base.`);
-  if(reg.internshipPercent!==null&&t.internship<minimumHours(t.total,reg.internshipPercent))errors.push('Estágio abaixo do mínimo cadastrado sobre CH total + AC.');
+  const internship=internshipRequirement(reg),requiredInternship=internshipMinimum(t.total,reg);
+  if(!internship.valid)errors.push('Requisito de estágio inválido; revise o Cadastro de Cursos.');
+  else if(t.internship<requiredInternship)errors.push('Estágio insuficiente: mínimo '+requiredInternship+'h'+(internship.type==='percent'?' ('+internship.value+'% da CH total, incluindo AC).': ' de carga horária fixa.'));
   if(reg.practicePercent!==null&&t.practice<minimumHours(t.total,reg.practicePercent))errors.push('Prática abaixo do mínimo cadastrado.');
   const minimum=minimumHours(t.total,dist.pres);
   if(t.presential<minimum)errors.push(`Presencialidade mínima: ${minimum}h.`);
@@ -122,7 +132,8 @@ export function validateCourse(config){
  if(!['Bacharelado','Licenciatura','Tecnólogo'].includes(config.degree))errors.push('Selecione o grau acadêmico.');
  for(const k of ['semMin','semMax'])if(!Number.isInteger(Number(config[k]))||Number(config[k])<1||Number(config[k])>30)errors.push('Integralização deve ser inteira, entre 1 e 30 semestres.');
  if(Number(config.semMax)<Number(config.semMin))errors.push('Integralização máxima inferior à mínima.');
- for(const k of ['internshipPercent','practicePercent'])if(config[k]!==null&&(config[k]===''||config[k]===undefined||!Number.isFinite(Number(config[k]))||Number(config[k])<0||Number(config[k])>100))errors.push('Informe o percentual de estágio/prática, de 0 a 100, ou marque Não se aplica.');
+ if(!internshipRequirement(config).valid)errors.push('Informe o estágio como percentual de 0 a 100, carga horária fixa inteira não negativa ou Não se aplica.');
+ for(const k of ['practicePercent'])if(config[k]!==null&&(config[k]===''||config[k]===undefined||!Number.isFinite(Number(config[k]))||Number(config[k])<0||Number(config[k])>100))errors.push('Informe o percentual de estágio/prática, de 0 a 100, ou marque Não se aplica.');
  if(!Array.isArray(config.axes)||config.axes.length>100||config.axes.some(a=>typeof a!=='string'||!a.trim()||a.length>200)||new Set(config.axes.map(normal)).size!==config.axes.length)errors.push('Eixos devem ter nomes únicos, com até 200 caracteres.');
  if(Object.values(config.axisColors||{}).some(color=>!/^#[0-9a-f]{6}$/i.test(color)))errors.push('Cor de eixo inválida.');
  return [...new Set(errors)];
