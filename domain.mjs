@@ -70,7 +70,7 @@ export function totals(data,format){
  const rows=data.rows||[],sum=k=>rows.reduce((a,r)=>a+Number(r[k]||0),0),ac=Number(data.ac||0),total=sum('ch')+ac;
  return {total,ac,extension:sum('ext'),internship:sum('est'),practice:sum('prat'),presential:format==='presencial'?sum('tp')+sum('prat')+sum('ext')+sum('est')+ac:sum('tp')+sum('prova')+sum('ext')+sum('est'),distance:format==='presencial'?sum('ead'):sum('eadAssincrona')+sum('eadSincronaMediada')+sum('eadSincrona')+ac,mediated:sum('eadSincronaMediada')};
 }
-export function validateData(data,format,reg,{submit=false,name=''}={}){
+export function validateData(data,format,reg,{submit=false,name='',lockedPeriods=0}={}){
  const errors=[],rows=data?.rows;
  if(!Array.isArray(rows)||rows.length>2000)return ['Estrutura de disciplinas inválida.'];
  if(data.ac===null||typeof data.ac==='boolean'||!Number.isSafeInteger(Number(data.ac))||Number(data.ac)<0)errors.push('AC deve ser inteira e não negativa.');
@@ -112,6 +112,7 @@ export function validateData(data,format,reg,{submit=false,name=''}={}){
   errors.push(...licensureNucleusErrors(rows,reg.degree));
   if(normal(reg.degree)==='licenciatura'&&!names.has('libras'))errors.push('Licenciatura exige LIBRAS.');
  }
+ errors.push(...certificationErrors(data,format,reg,{submit,lockedPeriods}));
  return [...new Set(errors)];
 }
 export function validateRegulation(payload){
@@ -140,3 +141,36 @@ export function validateCourse(config){
 }
 
 export const moduleLabel=period=>'MÓDULO '+period+' - '+Math.ceil(period/4)+'º ANO';
+
+// Stable references use the discipline ID. Immutable legacy rows use a deterministic fallback.
+export const certificationRowKey=row=>typeof row.id==='string'&&row.id?row.id:'legacy:'+String(row.name??'')+'\u001f'+String(row.period??'')+'\u001f'+String(row.ch??0);
+export function certificationBlocks(data){
+ const legacy=data.certs&&typeof data.certs==='object'&&!Array.isArray(data.certs)?Object.entries(data.certs).filter(([,name])=>typeof name==='string'&&name.trim()).map(([period,name])=>({id:'legacy-'+period,period:Number(period),name,subjectIds:[],legacy:true})):[];
+ return [...legacy,...(Array.isArray(data.certifications)?data.certifications:[])].sort((a,b)=>Number(a?.period)-Number(b?.period));
+}
+export function certificationHours(data,block){const ids=new Set(block.subjectIds||[]);return (data.rows||[]).filter(row=>ids.has(certificationRowKey(row))).reduce((sum,row)=>sum+Number(row.ch||0),0);}
+export function certificationErrors(data,format,cfg,{submit=false,lockedPeriods=0}={}){
+ const errors=[],max=Number(data.semesters)*(format==='presencial'?1:2),newBlocks=data.certifications;
+ if(newBlocks!==undefined&&(!Array.isArray(newBlocks)||newBlocks.length>100||newBlocks.some(b=>!b||typeof b!=='object'||Array.isArray(b)||Object.hasOwn(b,'legacy'))))return ['Estrutura das certificações inválida.'];
+ const blocks=certificationBlocks(data),seen=new Set(),keys=new Map();
+ for(const row of data.rows||[]){const key=certificationRowKey(row);keys.set(key,keys.has(key)?null:row);}
+ for(const block of blocks){
+  if(!block||typeof block!=='object'||typeof block.id!=='string'||!block.id||block.id.length>100||seen.has(block.id)){errors.push('Identificador de certificação ausente ou duplicado.');continue;}seen.add(block.id);
+  if(!Number.isInteger(block.period)||block.period<1||block.period>max||typeof block.name!=='string'||block.name.length>2000||!Array.isArray(block.subjectIds)||block.subjectIds.length>2000||block.subjectIds.some(id=>typeof id!=='string'||!id||id.length>2300)||new Set(block.subjectIds).size!==block.subjectIds.length){errors.push('Certificação com nome, período ou seleção de disciplinas inválidos.');continue;}
+  if(submit){
+   if(normal(cfg.degree)!=='tecnologo'){errors.push('Certificações intermediárias são exclusivas dos cursos Tecnólogos.');continue;}
+   if(block.period<=Number(lockedPeriods))continue; // The API separately preserves these completed blocks byte-for-byte.
+   const prefix='Certificação '+(block.name.trim()||'sem nome')+': ';
+   if(!block.name.trim())errors.push(prefix+'informe o nome.');
+   if(!block.subjectIds.length)errors.push(prefix+'selecione as disciplinas do bloco formativo.');
+   for(const id of block.subjectIds){const row=keys.get(id);if(!row)errors.push(prefix+'disciplina selecionada inexistente ou sem identificação única.');else if(Number(row.period)>block.period)errors.push(prefix+row.name+' ocorre após o período da certificação.');}
+   const minimum=minimumHours(Number(cfg.minHours),20),actual=certificationHours(data,block);
+   if(!Number.isFinite(minimum)||minimum<=0)errors.push(prefix+'informe a CH mínima legal do curso, conforme CNCST, no Cadastro Regulatório.');
+   else if(actual<minimum)errors.push(prefix+'bloco com '+actual+'h; mínimo '+minimum+'h (20% da CH mínima legal do curso).');
+  }
+ }
+ return [...new Set(errors)];
+}
+export function certificationExportMap(data){
+ const result={};for(const block of certificationBlocks(data)){const label=block.name+(block.legacy?'':' · bloco formativo: '+certificationHours(data,block)+' h');result[block.period]=result[block.period]?result[block.period]+' | '+label:label;}return result;
+}

@@ -1,3 +1,6 @@
+import {certificationBlocks} from './domain.mjs';
+import {certificationsMarkup} from './certifications.mjs';
+export {certificationsMarkup};
 import {formats,cols,labels,normal,totals,allowedFormats,courseParameters,distribution,minimumHours,internshipRequirement,internshipMinimum,moduleLabel,matrixOfferings,offeringKey,offeringLabel,matrixDegree} from './domain.mjs';
 export const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const esc=escapeHTML;
@@ -8,7 +11,7 @@ export function durationError(data,semesters,format,locked,config){
  if(!Number.isInteger(semesters)||semesters<1||semesters>30)return 'Informe uma duração inteira entre 1 e 30 semestres.';
  if(semesters<Number(config.semMin)||semesters>Number(config.semMax))return 'A duração deve respeitar os limites de integralização do curso.';
  const max=semesters*(format==='presencial'?1:2);
- if(max<Number(locked||0)||data.rows.some(r=>Number(r.period)>max)||Object.entries(data.certs||{}).some(([p,text])=>Number(p)>max&&String(text).trim()))return 'A duração não pode descartar disciplinas, certificações ou períodos concluídos.';
+ if(max<Number(locked||0)||data.rows.some(r=>Number(r.period)>max)||certificationBlocks(data).some(b=>Number(b.period)>max))return 'A duração não pode descartar disciplinas, certificações ou períodos concluídos.';
  return '';
 }
 export function periodTotals(data,format,period){const rows=data.rows.filter(r=>period===undefined||Number(r.period)===period);return Object.fromEntries(['ch',...cols(format)].map(k=>[k,rows.reduce((n,r)=>n+Number(r[k]||0),0)]));}
@@ -62,7 +65,7 @@ function moveDialog(root,matrix,block,from,indices){return new Promise(resolve=>
 });}
 export function bindMatrixMovement({root,matrix,editable,state,apply,safe}){
  if(!editable)return;
- const table=root.querySelector('#matrix-table'),hasCerts=()=>Object.entries(matrix.data.certs||{}).some(([period,text])=>Number(period)>Number(matrix.locked_periods||0)&&String(text).trim());
+ const table=root.querySelector('#matrix-table'),hasCerts=()=>certificationBlocks(matrix.data).some(b=>Number(b.period)>Number(matrix.locked_periods||0));
  const perform=(next,period)=>{
   if(JSON.stringify(next.rows)===JSON.stringify(matrix.data.rows))return;
   state.undo.push({data:structuredClone(matrix.data),certReview:state.certReview});if(state.undo.length>30)state.undo.shift();
@@ -118,13 +121,6 @@ export function matrixTableMarkup({matrix:m,course:c,regulation:r},editable){
  html+=`<tbody>${sumrow('TOTAL GERAL DA MATRIZ',undefined,'grand')}</tbody><tbody class="matrix-ac"><tr><td>—</td><td colspan="2"><strong>ATIVIDADES COMPLEMENTARES</strong></td><td colspan="${span-3}"><label>CH (h): <input id="ac" type="number" min="0" step="1" value="${esc(d.ac)}" ${disabled(editable)} aria-label="Carga horária de atividades complementares"></label></td></tr></tbody>${lic?'':`<tbody class="optional-libras"><tr><td>—</td><td><strong>LIBRAS (OPTATIVA)</strong></td><td colspan="${span-2}">Carga horária: 80 h · fora do total da matriz</td></tr></tbody>`}`;
  const colKeys=['number','name','axis',...(lic?['nucleus']:[]),'ch',...columns,...(pres?['online']:[]),'tc','action'],fixed={number:3,name:24,axis:10,nucleus:8,online:4,tc:4,action:4},remaining=100-colKeys.reduce((sum,key)=>sum+(fixed[key]||0),0),numericCount=colKeys.filter(key=>!fixed[key]).length;
  return '<colgroup>'+colKeys.map(key=>'<col data-column="'+key+'" style="width:'+(fixed[key]||remaining/numericCount)+'%">').join('')+'</colgroup>'+html;
-}
-export function certificationsMarkup({matrix:m,course:c,regulation:r},editable){
- if(normal(courseParameters({...c,regulation:r}).degree)!=='tecnologo')return '';
- const count=m.data.semesters*(m.format==='presencial'?1:2),certs=m.data.certs||{};
- // Keep an existing final-period certification visible; never drop legacy content.
- const periods=Array.from({length:Math.max(0,count-1)},(_,i)=>i+1);if(certs[count])periods.push(count);
- return `<div id="certification-options" class="notice"><strong>Certificações intermediárias entre períodos</strong><p>Marque após o módulo/semestre correspondente. O salvamento é explícito.</p><div class="cert-grid">${periods.map(p=>{const locked=p<=Number(m.locked_periods||0),value=certs[p]||'';return `<div class="cert-item"><label><input type="checkbox" data-cert-check="${p}" ${value?'checked':''} ${editable&&!locked?'':'disabled'}> Inserir certificação após ${m.format==='presencial'?'semestre':'módulo'} ${p}${locked?' · protegido':''}</label><input data-cert="${p}" maxlength="2000" aria-label="Nome da certificação do período ${p}" placeholder="Nome da certificação intermediária" value="${esc(value)}" ${editable&&!locked&&value?'':'disabled'}></div>`;}).join('')}</div></div>`;
 }
 export function refreshMatrixTotals(root,data,format){
  root.querySelector('#summary').innerHTML=summaryMarkup(data,format);
