@@ -13,6 +13,7 @@ export function validateArea(payload,areas,people){
 }
 export async function areasPage(ctx){
  const {root,me,shell,safe,api,reload,leave,onSaved,toast}=ctx;
+ if(moduleLevel(me,'areas')<1)throw Error('Seu perfil não possui acesso ao Cadastro de Áreas Internas.');
  const editable=me.profiles.includes('admin')&&moduleLevel(me,'areas')>=2;
  const areas=await api('areas_list'),options=editable?await api('area_options'):{people:[],courses:[]};
  const people=options.people||[],courses=options.courses||[];

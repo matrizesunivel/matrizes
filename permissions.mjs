@@ -8,6 +8,7 @@ export const approvedDefaults=Object.fromEntries([...institutionalProfiles,'area
  if(profile==='coordinator')for(const key of ['courses','matrices','documents','ai'])mod[key]=2;
  if(['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile))mod.approvals=2;
  if(profile==='regulation')for(const key of ['regulations','ai','documents'])mod[key]=2;
+ if(profile==='coordinator')mod.areas=0;
  if(profile==='academic')mod.substitutions=2;
  return [profile,{profile,modules:mod,actions:{submit:profile==='coordinator',approve:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),return:['pedagogic','academic','nead','regulation','secretariat','area'].includes(profile),review:['coordinator','admin'].includes(profile),delete:['coordinator','admin'].includes(profile),export:false,ai:profile==='coordinator'},revision:1}];
 }));
@@ -24,6 +25,7 @@ export function inheritedLevel(person,module,courseId){
 export function moduleLevel(person,module,courseId){
  const admin=person?.profiles?.includes('admin')===true;
  if(module==='settings')return admin?2:0;
+ if(module==='areas'&&!admin&&person?.profiles?.includes('coordinator'))return 0;
  if(['users','audit'].includes(module)&&!admin)return 0;
  if(module==='audit')module='users';
  if(!Object.hasOwn(modules,module))return 0;
